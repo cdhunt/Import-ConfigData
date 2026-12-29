@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.1
+
+- Fix: TOML files return every top-level value, not only the first value or the last table
+- Fix: TOML tables, nested tables and nested arrays keep their structure
+- Fix: JSON values keep their structure in Windows PowerShell 5.1
+
 ## v0.2
 
 - Adds `json` support

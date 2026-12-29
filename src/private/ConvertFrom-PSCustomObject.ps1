@@ -1,23 +1,18 @@
 function ConvertFrom-PSCustomObject ($Object) {
-
-    foreach ($item in $Object) {
-
-        $itemType = $item.GetType()
-
-        if ($itemType.Name -eq 'PSCustomObject') {
-            $keys = $item | Get-Member -MemberType NoteProperty
-
-            $hash = @{}
-            foreach ($key in $keys) {
-                $name = $key.Name
-                $value = @(ConvertFrom-PSCustomObject $item.$name)
-                $hash.Add($name, $value)
-            }
-            $hash | Write-Output
+    if ($Object -is [System.Management.Automation.PSCustomObject]) {
+        $hash = @{}
+        foreach ($property in $Object.PSObject.Properties) {
+            $hash[$property.Name] = ConvertFrom-PSCustomObject $property.Value
         }
-
-        if ($itemType.IsValueType -or $itemType.Name -eq 'String') {
-            $item | Write-Output
-        }
+        return $hash
     }
+
+    if ($Object -is [array]) {
+        $array = [object[]]::new($Object.Length)
+        for ($i = 0; $i -lt $array.Length; $i++) { $array[$i] = ConvertFrom-PSCustomObject $Object[$i] }
+        # The leading comma stops PowerShell from unrolling empty and single item arrays.
+        return , $array
+    }
+
+    $Object
 }
