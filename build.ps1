@@ -140,7 +140,8 @@ function Test {
     }
 
     $config = New-PesterConfiguration -Hashtable @{
-        Run        = @{ Path = "test" }
+        # Exit sets a failing exit code when a test fails, so CI stops.
+        Run        = @{ Path = "test"; Exit = $true }
         TestResult = @{
             Enabled      = $true
             OutputFormat = "NUnitXml"

@@ -86,6 +86,45 @@ Describe 'Import-ConfigData' {
             $results.plan[0]['label'] | Should -BeExactly 'google'
         }
     }
+    Context 'Mixed top level values' {
+        It 'Should keep every value and its shape in a <type> file' -ForEach @(
+            @{ config = "$PSScriptRoot/test4/TestConfig.psd1"; type = 'PSD1' }
+            @{ config = "$PSScriptRoot/test4/TestConfig.toml"; type = 'TOML' }
+            @{ config = "$PSScriptRoot/test4/TestConfig.yml"; type = 'YAML' }
+            @{ config = "$PSScriptRoot/test4/TestConfig.json"; type = 'JSON' }
+        ) {
+            $results = Import-ConfigData -Path $config
+
+            $results.Keys.Count | Should -Be 8
+
+            # -is, because Should unrolls arrays.
+            $results['Title'] -is [string] | Should -BeTrue
+            $results['Title'] | Should -BeExactly 'mixed'
+            $results['Count'] -is [ValueType] | Should -BeTrue
+            $results['Count'] | Should -Be 3
+
+            $results['Empty'] -is [Collections.IList] | Should -BeTrue
+            $results['Empty'].Count | Should -Be 0
+            $results['Single'] -is [Collections.IList] | Should -BeTrue
+            $results['Single'][0] | Should -BeExactly 'x'
+            $results['Nested'].Count | Should -Be 2
+            $results['Nested'][0] | Should -Be @(1, 2)
+            $results['Nested'][1] -is [Collections.IList] | Should -BeTrue
+            $results['Nested'][1][0] | Should -Be 3
+
+            $results['plan'].Count | Should -Be 2
+            $results['plan'][0]['label'] | Should -BeExactly 'web'
+            $results['plan'][0]['ips'] -is [Collections.IList] | Should -BeTrue
+            $results['plan'][0]['headers'] -is [hashtable] | Should -BeTrue
+            $results['plan'][0]['headers']['Server'] | Should -BeExactly 'gws'
+            $results['plan'][1]['label'] | Should -BeExactly 'api'
+
+            $results['IPs'] -is [hashtable] | Should -BeTrue
+            $results['IPs']['BASEIP'][0] | Should -BeExactly '10.0.0.'
+            $results['IPs']['^(\d+)$'] | Should -Be @('BASEIP$1', '*')
+            $results['Outer']['Inner']['Value'] | Should -BeTrue
+        }
+    }
 }
 
 AfterAll {
