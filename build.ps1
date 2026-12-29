@@ -1,250 +1,57 @@
 #! /usr/bin/pwsh
+#Requires -Version 7.6
 
+<#
+.SYNOPSIS
+    Builds, tests and publishes Import-ConfigData with bob.builder.
+.EXAMPLE
+    ./build.ps1 Build, Test
+#>
 [CmdletBinding()]
 param (
+    # Version, Changelog, Module, Clean, Build, Test, Docs or Publish
     [Parameter(Position = 0)]
-    [ValidateSet('clean', 'build', 'test', 'changelog', 'publish', 'docs')]
-    [string[]]
-    $Task,
+    [string[]] $Target = 'Build',
 
-    [Parameter(Position = 1)]
-    [int]
-    $Major,
+    # The default comes from nbgv, if it is installed
+    [version] $Version,
 
-    [Parameter(Position = 2)]
-    [int]
-    $Minor,
+    [string] $Prerelease,
 
-    [Parameter(Position = 3)]
-    [int]
-    $Build,
+    # Test or publish the module in publish/, instead of assembling it
+    [switch] $Prebuilt,
 
-    [Parameter(Position = 4)]
-    [int]
-    $Revision,
+    # Runs the tests in another shell: powershell for Windows PowerShell 5.1
+    [string] $TestShell,
 
-    [Parameter(Position = 5)]
-    [string]
-    $Prerelease
+    [string] $Progress = 'Auto'
 )
 
-if ( (Get-Command 'nbgv' -CommandType Application -ErrorAction SilentlyContinue) ) {
-    if (!$PSBoundParameters.ContainsKey('Major')) { $Major = $(nbgv get-version -v VersionMajor) }
-    if (!$PSBoundParameters.ContainsKey('Minor')) { $Minor = $(nbgv get-version -v VersionMinor) }
-    if (!$PSBoundParameters.ContainsKey('Build')) { $Build = $(nbgv get-version -v BuildNumber) }
-    if (!$PSBoundParameters.ContainsKey('Revision')) { $Revision = $(nbgv get-version -v VersionRevision) }
+if (!(Get-Module bob.builder -ListAvailable | Where-Object { $_.Version -ge '1.1' -and $_.Version -lt '2.0' })) {
+    Install-PSResource -Name bob.builder -Version '[1.1,2.0)' -Repository PSGallery -TrustRepository
 }
+Import-Module bob.builder -MinimumVersion 1.1 -MaximumVersion 1.999.999
 
-$module = 'Import-ConfigData'
-$parent = $PSScriptRoot
-$parent = if ([string]::IsNullOrEmpty($parent)) { $pwd.Path } else { $parent }
-$src = Join-Path $parent -ChildPath "src"
-$docs = Join-Path $parent -ChildPath "docs"
-$publish = [System.IO.Path]::Combine($parent, "publish", $module)
-$csproj = [System.IO.Path]::Combine($src, "dotnet", "dependencies.csproj")
-$bin = [System.IO.Path]::Combine($src, "dotnet", "bin")
-$obj = [System.IO.Path]::Combine($src, "dotnet", "obj")
-$lib = [System.IO.Path]::Combine($publish, "lib")
-
-Write-Host "src: $src"
-Write-Host "docs: $docs"
-Write-Host "publish: $publish"
-Write-Host "lib: $lib"
-Write-Host "dotnet: $([Environment]::Version)"
-Write-Host "ps: $($PSVersionTable.PSVersion)"
-
-$manifest = @{
-    Path                 = Join-Path -Path $publish -ChildPath "$module.psd1"
-    Author               = 'Chris Hunt'
-    CompanyName          = 'Chris Hunt'
-    Copyright            = '(c) Chris Hunt. All rights reserved.'
-    CompatiblePSEditions = @("Desktop", "Core")
-    Description          = 'Load configuration data from multiple file types.'
-    GUID                 = 'f46f9bd2-90f3-4007-9062-aa46d4fa2221'
-    LicenseUri           = "https://github.com/cdhunt/$module/blob/main/LICENSE"
-    FunctionsToExport    = @()
-    ModuleVersion        = [version]::new($Major, $Minor, $Build, $Revision)
-    PowerShellVersion    = '5.1'
-    #ProjectUri            = 'https://github.com/cdhunt/Import-ConfigData'
-    RootModule           = "$module.psm1"
-    Tags                 = @('development', 'configuration', 'settings', 'storage', 'yaml', 'toml')
-    RequiredModules      = @( @{ModuleName = 'powershell-yaml'; ModuleVersion = '0.4.7' } )
-}
-
-function Clean {
-    param ()
-
-    if (Test-Path $publish) {
-        Remove-Item -Path $publish -Recurse -Force
+$PSBoundParameters.Remove('Target') | Out-Null
+Invoke-ModuleBuild $Target @PSBoundParameters -Changelog Changelog.md -Settings @{
+    Name     = 'Import-ConfigData'
+    Docs     = 'docs'
+    DotNet   = @{
+        Project     = 'src/dotnet/dependencies.csproj'
+        Destination = 'lib'
+        Exclude     = '*.json', '*.pdb', 'System.Management.Automation.dll', 'dependencies.dll'
+        SetVersion  = $false
     }
-}
-
-function Dependencies {
-    param ()
-
-    if ($null -eq (Get-Module -Name 'powershell-yaml' -ListAvailable)) {
-        Install-Module 'powershell-yaml' -Scope CurrentUser -Confirm:$false -Force
-    }
-
-}
-
-function Build {
-    param ()
-
-    New-Item -Path $publish -ItemType Directory -ErrorAction SilentlyContinue | Out-Null
-
-    dotnet publish $csproj -o $lib
-    Get-ChildItem -Path $lib -filter "*.json" | Remove-Item -Force -ErrorAction SilentlyContinue
-    Get-ChildItem -Path $lib -filter "*.pdb" | Remove-Item -Force -ErrorAction SilentlyContinue
-    Get-ChildItem -Path $lib -filter "System.Management.Automation.dll" | Remove-Item -Force -ErrorAction SilentlyContinue
-    Get-ChildItem -Path $lib -filter "dependencies.dll" | Remove-Item -Force -ErrorAction SilentlyContinue
-
-    Copy-Item -Path "$src/$module.psm1" -Destination $publish
-    Copy-Item -Path @("$parent/LICENSE", "$parent/README.md") -Destination $publish -ErrorAction SilentlyContinue
-
-    $internalFunctions = Get-ChildItem -Path "$src/internal/Add-PackageTypes.ps1"
-    $publicFunctions = Get-ChildItem -Path "$src/public/*.ps1"
-    $privateFunctions = Get-ChildItem -Path "$src/private/*.ps1" -ErrorAction SilentlyContinue
-
-    New-Item -Path "$publish/internal" -ItemType Directory -ErrorAction SilentlyContinue | Out-Null
-    foreach ($function in $internalFunctions) {
-        Copy-Item -Path $function.FullName -Destination "$publish/internal/$($function.Name)"
-    }
-
-    New-Item -Path "$publish/public" -ItemType Directory -ErrorAction SilentlyContinue | Out-Null
-    foreach ($function in $publicFunctions) {
-        Copy-Item -Path $function.FullName -Destination "$publish/public/$($function.Name)"
-        '. "$PSSCriptRoot/public/{0}"' -f $function.Name | Add-Content "$publish/$module.psm1"
-        $manifest.FunctionsToExport += $function.BaseName
-    }
-
-    New-Item -Path "$publish/private" -ItemType Directory -ErrorAction SilentlyContinue | Out-Null
-    foreach ($function in $privateFunctions) {
-        Copy-Item -Path $function.FullName -Destination "$publish/private/$($function.Name)"
-        '. "$PSSCriptRoot/private/{0}"' -f $function.Name | Add-Content "$publish/$module.psm1"
-    }
-
-    if ($PSBoundParameters.ContainsKey('Prerelease')) {
-        $manifest.Add('Prerelease', $PreRelease)
-    }
-
-    New-ModuleManifest @manifest
-
-}
-
-function Test {
-    param ()
-
-    if ($null -eq (Get-Module Pester -ListAvailable | Where-Object { [version]$_.Version -ge [version]"5.5.0" })) {
-        Install-Module -Name Pester -MinimumVersion 5.5.0 -Confirm:$false -Force
-    }
-
-    $config = New-PesterConfiguration -Hashtable @{
-        # Exit sets a failing exit code when a test fails, so CI stops.
-        Run        = @{ Path = "test"; Exit = $true }
-        TestResult = @{
-            Enabled      = $true
-            OutputFormat = "NUnitXml"
-        }
-        Output     = @{ Verbosity = "Detailed" }
-    }
-
-    Invoke-Pester -Configuration $config
-}
-
-function ChangeLog {
-    param ()
-    "# Changelog"
-
-    # Start log at >0.1.11
-    for ($m = $Minor; $m -ge 1; $m--) {
-        for ($b = $Build; $b -gt 11; $b--) {
-            "## v$Major.$m.$b"
-            nbgv get-commits "$Major.$m.$b" | ForEach-Object {
-                $hash, $ver, $message = $_.split(' ')
-                $shortHash = $hash.Substring(0, 7)
-
-                "- [$shortHash](https://github.com/cdhunt/potel/commit/$hash) $($message -join ' ')"
-            }
-        }
-    }
-}
-
-function Commit {
-    param ()
-
-    git rev-parse --short HEAD
-}
-
-function Publish {
-    param ()
-
-    <# Disabled for now
-    $docChanges = git status docs -s
-
-    if ($docChanges.count -gt 0) {
-        Write-Warning "There are pending Docs change. Run './build.ps1 docs', review and commit updated docs."
-    }
-    #>
-
-    $repo = if ($env:PSPublishRepo) { $env:PSPublishRepo } else { 'PSGallery' }
-
-    $notes = ChangeLog
-    Publish-Module -Path $publish -Repository $repo -NuGetApiKey $env:PSPublishApiKey -ReleaseNotes $notes
-}
-
-function Docs {
-    param ()
-
-    Import-Module C:\source\Build-Docs\publish\Build-Docs\
-    Import-Module $publish -Force
-
-    $help = Get-HelpModuleData $module
-
-    # docs/README.md
-    $help | New-HelpDoc |
-    Add-ModuleProperty Name -H1 |
-    Add-ModuleProperty Description |
-    Add-HelpDocText "Commands" -H2 |
-    Add-ModuleCommands -AsLinks |
-    Out-HelpDoc -Path 'docs/README.md'
-
-    # Individual Commands
-    foreach ($command in $help.Commands) {
-        $name = $command.Name
-        $doc = New-HelpDoc -HelpModuleData $help
-        $doc.Text = $command.ToMD()
-        $doc | Out-HelpDoc -Path "docs/$name.md"
-    }
-
-    ChangeLog | Set-Content -Path "$parent/Changelog.md"
-}
-
-switch ($Task) {
-    { $_ -contains 'clean' } {
-        Clean
-    }
-    { $_ -contains 'build' } {
-        Clean
-        Build
-    }
-    { $_ -contains 'test' } {
-        Dependencies
-        Test
-    }
-    { $_ -contains 'changelog' } {
-        ChangeLog
-    }
-    { $_ -contains 'publish' } {
-        Dependencies
-        Publish
-    }
-    { $_ -contains 'docs' } {
-        Dependencies
-        Docs
-    }
-    Default {
-        Clean
-        Build
+    Manifest = @{
+        Author               = 'Chris Hunt'
+        CompanyName          = 'Chris Hunt'
+        Copyright            = '(c) Chris Hunt. All rights reserved.'
+        CompatiblePSEditions = 'Desktop', 'Core'
+        Description          = 'Load configuration data from multiple file types.'
+        GUID                 = 'f46f9bd2-90f3-4007-9062-aa46d4fa2221'
+        LicenseUri           = 'https://github.com/cdhunt/Import-ConfigData/blob/main/LICENSE'
+        PowerShellVersion    = '5.1'
+        Tags                 = 'development', 'configuration', 'settings', 'storage', 'yaml', 'toml'
+        RequiredModules      = @(@{ ModuleName = 'powershell-yaml'; ModuleVersion = '0.4.7' })
     }
 }
