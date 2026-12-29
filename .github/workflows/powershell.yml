@@ -41,7 +41,7 @@ jobs:
 
       # Upload the SARIF file generated in the previous step
       - name: Upload SARIF results file
-        uses: github/codeql-action/upload-sarif@v2
+        uses: github/codeql-action/upload-sarif@v3
         with:
           sarif_file: results.sarif
 
@@ -71,7 +71,7 @@ jobs:
       image: mcr.microsoft.com/powershell:${{ matrix.pwshv }}-ubuntu-22.04
     strategy:
       matrix:
-        pwshv: ['7.3','7.4']
+        pwshv: ['7.4']
 
     steps:
       - uses: actions/checkout@v4
@@ -119,7 +119,9 @@ jobs:
           name: build
           path: publish
 
+      # Testspace is only for reporting, so it must not stop the tests from running.
       - uses: testspace-com/setup-testspace@v1
+        continue-on-error: true
         with:
           domain: ${{github.repository_owner}}
 
@@ -130,6 +132,7 @@ jobs:
       - name: Publish Results to Testspace
         run: testspace "[v5.1]testResults.xml"
         if: always()
+        continue-on-error: true
 
   publish:
     permissions:
