@@ -1,34 +1,33 @@
 # Import-ConfigData
 
-Load configuration data from multiple file types.
-The returned _Hashtable_ should have the same structure regardless of the source format.
+A PowerShell module that loads configuration data from multiple file types.
+The returned _Hashtable_ has the same structure regardless of the source format.
 
-Currently supported types:
+[![Build](https://github.com/cdhunt/Import-ConfigData/actions/workflows/powershell.yml/badge.svg?branch=main)](https://github.com/cdhunt/Import-ConfigData/actions/workflows/powershell.yml)
+[![Tests](https://img.shields.io/testspace/pass-ratio/cdhunt/cdhunt%3AImport-ConfigData/main?label=tests)](https://cdhunt.testspace.com/projects/67974/spaces)
+[![PowerShell Gallery](https://img.shields.io/powershellgallery/v/Import-ConfigData)](https://www.powershellgallery.com/packages/Import-ConfigData)
+[![Downloads](https://img.shields.io/powershellgallery/dt/Import-ConfigData)](https://www.powershellgallery.com/packages/Import-ConfigData)
 
-- [PSD1](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_data_files?view=powershell-7.4)
+Supported types:
+
+- [PSD1](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_data_files)
 - [YAML](https://yaml.org/)
 - [JSON](https://www.json.org/)
 - [TOML](https://toml.io/)
 
-## CI Status
-
-![GitHub Workflow Status (with event)](https://img.shields.io/github/actions/workflow/status/cdhunt/Import-ConfigData/powershell.yml?style=flat&logo=github)
-[![Testspace pass ratio](https://img.shields.io/testspace/pass-ratio/cdhunt/cdhunt%3AImport-ConfigData/main)](https://cdhunt.testspace.com/projects/67973/spaces)
-[![PowerShell Gallery](https://img.shields.io/powershellgallery/v/Import-ConfigData.svg?color=%235391FE&label=PowerShellGallery&logo=powershell&style=flat)](https://www.powershellgallery.com/packages/Import-ConfigData)
-
-![Build history](https://buildstats.info/github/chart/cdhunt/Import-ConfigData?branch=main)
-
 ## Install
 
-`Install-Module -Name Import-ConfigData` or `Install-PSResource -Name Import-ConfigData`
+```powershell
+Install-PSResource Import-ConfigData
+```
 
-![PowerShell Gallery](https://img.shields.io/powershellgallery/dt/Import-ConfigData?color=%235391FE&style=flat)
+Works in Windows PowerShell 5.1 and in PowerShell 7. In Windows PowerShell, use `Install-Module Import-ConfigData` if `Install-PSResource` is not available.
 
-## Docs
+## Documentation
 
-[Full Docs](docs)
+The [documentation](docs/README.md) has a page for every command.
 
-### Getting Started
+## Getting started
 
 Return an object representing the contents of a PowerShell Data File.
 
@@ -41,8 +40,7 @@ Return an object representing the contents of a PowerShell Data File.
 
 ```powershell
 $config = Import-ConfigData -Path config.psd1
-$config.DriveName
-data
+$config.DriveName   # data
 ```
 
 These config files all return the same PowerShell object.
@@ -62,3 +60,15 @@ DriveName: data
     "DriveName": "data"
 }
 ```
+
+## Build
+
+```powershell
+./build.ps1 Build, Test
+```
+
+The module is in `publish/Import-ConfigData`. The build needs PowerShell 7.6 or later and the [.NET SDK](https://dotnet.microsoft.com/download) 8.0 or later. `./build.ps1 Test -TestShell powershell` runs the tests in Windows PowerShell 5.1. The build uses [bob.builder](https://github.com/cdhunt/bob/blob/main/builder/readme.md), and installs it if it is missing.
+
+## Changelog and license
+
+See the [changelog](Changelog.md) for the changes in each version. Licensed under the [Apache License 2.0](LICENSE).
